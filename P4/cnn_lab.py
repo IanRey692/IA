@@ -139,11 +139,21 @@ def augment_batch(x: torch.Tensor, max_shift: int = 2) -> torch.Tensor:
     `max_shift` píxeles en x e y, y (2) un volteo horizontal con probabilidad 0.5.
     """
     n = x.size(0)
-    # TODO: Rellena con el valor de fondo bg=(0-MEAN)/STD usando F.pad, elige offsets
-    #       aleatorios dx, dy en [0, 2*max_shift], recorta ventanas de 28x28 por imagen
-    #       (torch.stack) y voltea con x.flip(-1) las imágenes donde torch.rand(n) <
-    #       0.5. Devuelve un tensor del mismo tamaño que x.
-    raise NotImplementedError("Completa el bloque TODO de arriba")
+    bg = (0.0 - MEAN) / STD
+    padded = F.pad(x, (max_shift, max_shift, max_shift, max_shift), value=bg)
+
+    dx = torch.randint(0, 2 * max_shift + 1, (n,))
+    dy = torch.randint(0, 2 * max_shift + 1, (n,))
+
+    crops = []
+    for i in range(n):
+        img = padded[i, :, dy[i]:dy[i] + 28, dx[i]:dx[i] + 28]
+        crops.append(img)
+    out = torch.stack(crops)
+
+    flip = torch.rand(n) < 0.5
+    out[flip] = out[flip].flip(-1)
+    return out
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -278,9 +288,11 @@ def predict(model, loader, device):
 
 def confusion_matrix(y_true: torch.Tensor, y_pred: torch.Tensor, n_classes: int = 10) -> np.ndarray:
     """Matriz de confusión cm[i, j] = # de ejemplos de clase real i predichos como j."""
-    # TODO: Crea una matriz de ceros (n_classes x n_classes, dtype int) y acumula con
-    #       np.add.at(cm, (y_true_np, y_pred_np), 1). Sin ciclos for sobre los ejemplos.
-    raise NotImplementedError("Completa el bloque TODO de arriba")
+    cm = np.zeros((n_classes, n_classes), dtype=int)
+    y_true_np = y_true.numpy()
+    y_pred_np = y_pred.numpy()
+    np.add.at(cm, (y_true_np, y_pred_np), 1)
+    return cm
 
 
 def top_confusions(cm: np.ndarray, k: int = 5):
@@ -472,7 +484,7 @@ def part_interpret(args, data, out, device):
     print("\n=== PARTE 4 · Evaluación final e interpretación ===")
     set_seed(args.seed)
     loaders = make_loaders(data, args.batch_size, args.seed)
-    model = SimpleCNN()
+    model = SimpleCNN(use_bn=True)
     print(f"[CNN final] parámetros: {count_params(model):,}")
     fit(model, loaders, device, args.epochs, lr=args.lr)
 
